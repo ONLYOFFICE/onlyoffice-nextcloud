@@ -351,8 +351,8 @@ class CallbackController extends Controller {
     #[PublicPage]
     public function track(
         string $doc,
-        string $key,
-        int $status,
+        ?string $key = null,
+        ?int $status = null,
         ?array $actions = null,
         ?array $users = null,
         ?string $changesurl = null,
