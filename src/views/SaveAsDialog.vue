@@ -49,7 +49,7 @@
 				<span v-if="extension" class="onlyoffice-save-as__extension">.{{ extension }}</span>
 			</div>
 			<p class="onlyoffice-save-as__folder">
-				{{ t('onlyoffice', 'Save in {folder}', { folder: dir }) }}
+				{{ t('onlyoffice', 'Save in {folder}', { folder: dir }, undefined, { escape: false, sanitize: false }) }}
 			</p>
 		</div>
 	</NcDialog>

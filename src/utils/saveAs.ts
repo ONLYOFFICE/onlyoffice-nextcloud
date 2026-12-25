@@ -122,8 +122,8 @@ export function askConflictResolution(name: string, overwritable: boolean): Prom
 	return new Promise((resolve) => {
 		const builder = getDialogBuilder(t('onlyoffice', 'File already exists'))
 			.setText(overwritable
-				? t('onlyoffice', 'The file "{name}" already exists in the selected folder.', { name })
-				: t('onlyoffice', 'The file "{name}" already exists in the selected folder and can not be overwritten.', { name }))
+				? t('onlyoffice', 'The file "{name}" already exists in the selected folder.', { name }, undefined, { escape: false, sanitize: false })
+				: t('onlyoffice', 'The file "{name}" already exists in the selected folder and can not be overwritten.', { name }, undefined, { escape: false, sanitize: false }))
 			.setSeverity('warning')
 			.addButton({
 				label: t('core', 'Cancel'),
