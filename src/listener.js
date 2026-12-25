@@ -71,7 +71,7 @@ function saveAsInEditor(saveData) {
 }
 
 OCA.Onlyoffice.onRequestSaveAs = function(saveData) {
-	askSaveAsTarget(saveData.name, saveData.dir).then((target) => {
+	askSaveAsTarget(saveData).then((target) => {
 		if (!target) {
 			return
 		}
@@ -95,8 +95,8 @@ OCA.Onlyoffice.onSaveAsResult = async function({ dir, name, overwritten }) {
 	}
 }
 
-OCA.Onlyoffice.onSaveAsConflict = function(saveData) {
-	askConflictResolution(saveData.name).then((onConflict) => {
+OCA.Onlyoffice.onSaveAsConflict = function({ saveData, overwritable }) {
+	askConflictResolution(saveData.name, overwritable).then((onConflict) => {
 		if (!onConflict) {
 			return
 		}

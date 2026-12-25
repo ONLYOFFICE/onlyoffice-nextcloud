@@ -58,6 +58,7 @@
 <script setup lang="ts">
 import type { SaveAsTarget } from '../utils/saveAs.ts'
 
+import { InvalidFilenameError, validateFilename } from '@nextcloud/files'
 import { t } from '@nextcloud/l10n'
 import { computed, ref } from 'vue'
 import NcDialog from '@nextcloud/vue/components/NcDialog'
@@ -77,17 +78,20 @@ const extension = getFileExtension(props.name)
 
 const dir = props.dir || '/'
 const baseName = ref(splitName(props.name))
+const fileName = computed(() => baseName.value.trim() + (extension ? '.' + extension : ''))
 
 const error = computed(() => {
 	if (baseName.value.trim() === '') {
 		return t('onlyoffice', 'File name cannot be empty')
 	}
 
-	if (baseName.value.includes('/')) {
-		return t('onlyoffice', 'File name cannot contain "/"')
+	try {
+		validateFilename(fileName.value)
+		return ''
+	} catch (e) {
+		const text = e instanceof InvalidFilenameError ? e.segment : fileName.value
+		return t('onlyoffice', '"{text}" is not allowed in a file name', { text }, undefined, { escape: false, sanitize: false })
 	}
-
-	return ''
 })
 
 const buttons = computed(() => [
@@ -124,7 +128,7 @@ function save() {
 
 	emit('close', {
 		dir,
-		name: baseName.value.trim() + (extension ? '.' + extension : ''),
+		name: fileName.value,
 	})
 }
 </script>
@@ -151,13 +155,5 @@ function save() {
 	display: flex;
 	align-items: center;
 	gap: 12px;
-}
-
-.onlyoffice-save-as__path {
-	overflow: hidden;
-	flex: 1;
-	white-space: nowrap;
-	text-overflow: ellipsis;
-	color: var(--color-text-maxcontrast);
 }
 </style>

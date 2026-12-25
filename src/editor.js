@@ -189,6 +189,9 @@ OCA.Onlyoffice.InitEditor = function() {
 						OCA.Onlyoffice.filePath = config._file_path
 					}
 
+					// Set also when the page was opened by a share link, unlike fileId
+					OCA.Onlyoffice.openFileId = config.document.referenceData?.fileKey
+
 					if (!OCA.Onlyoffice.template) {
 						config.events.onRequestHistory = OCA.Onlyoffice.onRequestHistory
 						config.events.onRequestHistoryData = OCA.Onlyoffice.onRequestHistoryData
@@ -288,6 +291,7 @@ OCA.Onlyoffice.onRequestSaveAs = function(event) {
 	const saveData = {
 		name: event.data.title,
 		url: event.data.url,
+		fileId: OCA.Onlyoffice.openFileId,
 	}
 
 	if (OCA.Onlyoffice.filePath) {
@@ -303,7 +307,7 @@ OCA.Onlyoffice.onRequestSaveAs = function(event) {
 			param: saveData,
 		}, '*')
 	} else {
-		askSaveAsTarget(saveData.name, saveData.dir).then((target) => {
+		askSaveAsTarget(saveData).then((target) => {
 			if (!target) {
 				return
 			}
@@ -316,7 +320,7 @@ OCA.Onlyoffice.onRequestSaveAs = function(event) {
 OCA.Onlyoffice.editorSaveAs = function(saveData) {
 	saveAs(saveData).then((response) => {
 		if (response.exists) {
-			OCA.Onlyoffice.onSaveAsConflict(saveData)
+			OCA.Onlyoffice.onSaveAsConflict({ ...saveData, replaceId: response.id }, response.overwritable)
 			return
 		}
 
@@ -331,7 +335,7 @@ OCA.Onlyoffice.editorSaveAs = function(saveData) {
 				param: {
 					dir: saveData.dir,
 					name: response.name,
-					overwritten: saveData.onConflict === 'overwrite',
+					overwritten: response.id === saveData.replaceId,
 				},
 			}, '*')
 		}
@@ -342,16 +346,16 @@ OCA.Onlyoffice.editorSaveAs = function(saveData) {
 	})
 }
 
-OCA.Onlyoffice.onSaveAsConflict = function(saveData) {
+OCA.Onlyoffice.onSaveAsConflict = function(saveData, overwritable) {
 	if (OCA.Onlyoffice.inframe) {
 		window.parent.postMessage({
 			method: 'editorSaveAsConflict',
-			param: saveData,
+			param: { saveData, overwritable },
 		}, '*')
 		return
 	}
 
-	askConflictResolution(saveData.name).then((onConflict) => {
+	askConflictResolution(saveData.name, overwritable).then((onConflict) => {
 		if (!onConflict) {
 			return
 		}

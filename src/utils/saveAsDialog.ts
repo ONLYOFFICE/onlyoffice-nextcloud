@@ -33,7 +33,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import type { SaveAsTarget } from './saveAs.ts'
+import type { SaveAsData, SaveAsTarget } from './saveAs.ts'
 
 import { spawnDialog } from '@nextcloud/vue/functions/dialog'
 import SaveAsDialog from '../views/SaveAsDialog.vue'
@@ -42,12 +42,11 @@ import { pickSaveAsTarget } from './saveAs.ts'
 /**
  * Ask the user where to save the file, and for a name only when the proposed one is not wanted
  *
- * @param name file name proposed by the editor
- * @param dir folder path of the edited document
+ * @param data what the editor wants to save
  * @return the chosen target, or null if the user gave up
  */
-export async function askSaveAsTarget(name: string, dir?: string): Promise<SaveAsTarget | null> {
-	const target = await pickSaveAsTarget(name, dir)
+export async function askSaveAsTarget(data: SaveAsData): Promise<SaveAsTarget | null> {
+	const target = await pickSaveAsTarget(data)
 	if (!target?.rename) {
 		return target
 	}

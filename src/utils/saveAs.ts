@@ -43,6 +43,15 @@ import { getFileExtension } from './files.ts'
 export const CONFLICT_OVERWRITE = 'overwrite'
 export const CONFLICT_KEEP_BOTH = 'keepBoth'
 
+export interface SaveAsData {
+	/** file name proposed by the editor */
+	name: string
+	/** folder path of the edited document */
+	dir?: string
+	/** id of the edited document */
+	fileId?: string
+}
+
 export interface SaveAsTarget {
 	dir: string
 	name: string
@@ -53,12 +62,15 @@ export interface SaveAsTarget {
 /**
  * Ask the user for the location to save the file to.
  * Existing files are listed as well, picking one of the same type means saving over it.
+ * The edited document itself can not be picked.
  *
- * @param name file name proposed by the editor
- * @param dir folder path to open the picker at
+ * @param data what the editor wants to save
+ * @param data.name file name proposed by the editor
+ * @param data.dir folder path to open the picker at
+ * @param data.fileId id of the edited document
  * @return the picked target, or null if the picker was closed
  */
-export function pickSaveAsTarget(name: string, dir?: string): Promise<SaveAsTarget | null> {
+export function pickSaveAsTarget({ name, dir, fileId }: SaveAsData): Promise<SaveAsTarget | null> {
 	const extension = getFileExtension(name)
 
 	const target = (nodes: INode[]): SaveAsTarget | null => {
@@ -76,7 +88,7 @@ export function pickSaveAsTarget(name: string, dir?: string): Promise<SaveAsTarg
 		const builder = getFilePickerBuilder(t('onlyoffice', 'Save as'))
 			.allowDirectories()
 			.setCanPick((node: INode) => node.type === FileType.Folder
-				|| getFileExtension(node.basename) === extension)
+				|| (getFileExtension(node.basename) === extension && node.id !== fileId))
 			.addButton({
 				label: t('onlyoffice', 'Change name'),
 				callback: (nodes: INode[]) => {
@@ -103,12 +115,15 @@ export function pickSaveAsTarget(name: string, dir?: string): Promise<SaveAsTarg
  * Ask the user what to do with the file already existing in the selected folder
  *
  * @param name name of the existing file
+ * @param overwritable whether the user can choose to overwrite it
  * @return the picked resolution, or null if the dialog was dismissed
  */
-export function askConflictResolution(name: string): Promise<string | null> {
+export function askConflictResolution(name: string, overwritable: boolean): Promise<string | null> {
 	return new Promise((resolve) => {
-		getDialogBuilder(t('onlyoffice', 'File already exists'))
-			.setText(t('onlyoffice', 'The file "{name}" already exists in the selected folder.', { name }))
+		const builder = getDialogBuilder(t('onlyoffice', 'File already exists'))
+			.setText(overwritable
+				? t('onlyoffice', 'The file "{name}" already exists in the selected folder.', { name })
+				: t('onlyoffice', 'The file "{name}" already exists in the selected folder and can not be overwritten.', { name }))
 			.setSeverity('warning')
 			.addButton({
 				label: t('core', 'Cancel'),
@@ -118,13 +133,15 @@ export function askConflictResolution(name: string): Promise<string | null> {
 				label: t('onlyoffice', 'Keep both'),
 				callback: () => resolve(CONFLICT_KEEP_BOTH),
 			})
-			.addButton({
+
+		if (overwritable) {
+			builder.addButton({
 				label: t('onlyoffice', 'Overwrite'),
 				callback: () => resolve(CONFLICT_OVERWRITE),
 				variant: 'primary',
 			})
-			.build()
-			.show()
-			.catch(() => resolve(null))
+		}
+
+		builder.build().show().catch(() => resolve(null))
 	})
 }

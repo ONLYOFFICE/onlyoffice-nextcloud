@@ -61,6 +61,9 @@ use OCP\AppFramework\Http\Template\PublicTemplateResponse;
 use OCP\AppFramework\Http\TemplateResponse;
 use OCP\Constants;
 use OCP\Files\File;
+use OCP\Files\Folder;
+use OCP\Files\IFilenameValidator;
+use OCP\Files\InvalidPathException;
 use OCP\Files\IRootFolder;
 use OCP\Files\NotPermittedException;
 use OCP\IAvatarManager;
@@ -105,6 +108,7 @@ class EditorController extends Controller {
         private readonly EmailManager $emailManager,
         private readonly DocumentService $documentService,
         private readonly KeyManager $keyManager,
+        private readonly IFilenameValidator $filenameValidator,
         private readonly ?IVersionManager $versionManager,
         private readonly ?FolderManager $folderManager
     ) {
@@ -776,11 +780,20 @@ class EditorController extends Controller {
      * @param string $url - file url
      * @param string $onConflict - what to do when the folder already contains a file with that name:
      *                             ask the user (default), overwrite it or keep both files
+     * @param ?int $replaceId - identifier of the file the user agreed to overwrite
+     * @param ?int $fileId - identifier of the document open in the editor, which is never overwritten
      *
      * @return DataResponse
      */
     #[NoAdminRequired]
-    public function save(string $name, string $dir, string $url, string $onConflict = self::CONFLICT_ASK): DataResponse {
+    public function save(
+        string $name,
+        string $dir,
+        string $url,
+        string $onConflict = self::CONFLICT_ASK,
+        ?int $replaceId = null,
+        ?int $fileId = null
+    ): DataResponse {
         $this->logger->debug("Save: $name");
 
         if (!$this->appConfig->isUserAllowedToUse()) {
@@ -800,32 +813,26 @@ class EditorController extends Controller {
             return new DataResponse(["error" => $this->trans->t("The required folder was not found")]);
         }
 
-        $name = basename($name);
-        if ($name === "" || $name === "." || $name === "..") {
-            $this->logger->error("Incorrect name for saving file: $name");
-            return new DataResponse(["error" => $this->trans->t("Can't create file")]);
+        try {
+            $this->filenameValidator->validateFilename($name);
+        } catch (InvalidPathException $e) {
+            $this->logger->error("Incorrect name for saving file: $name", ["exception" => $e]);
+            return new DataResponse(["error" => $e->getMessage() ?: $this->trans->t("Can't create file")]);
         }
 
-        $existingFile = null;
-        if ($folder->nodeExists($name)) {
-            $node = $folder->get($name);
-            if ($node instanceof File) {
-                $existingFile = $node;
-            }
-        }
-
-        if ($existingFile !== null && $onConflict === self::CONFLICT_KEEP_BOTH) {
-            $existingFile = null;
-        }
+        $existingFile = $onConflict === self::CONFLICT_KEEP_BOTH ? null : $this->getExistingFile($folder, $name);
 
         if ($existingFile !== null) {
-            if ($onConflict !== self::CONFLICT_OVERWRITE) {
-                return new DataResponse(["exists" => true, "name" => $name]);
-            }
+            // Overwriting the open document would split its editing session in two
+            $overwritable = !empty($fileId) && $existingFile->getId() !== $fileId && $existingFile->isUpdateable();
 
-            if (!$existingFile->isUpdateable()) {
-                $this->logger->error("File for overwriting without permission: $dir/$name");
-                return new DataResponse(["error" => $this->trans->t("You don't have enough permission to update")]);
+            if ($onConflict !== self::CONFLICT_OVERWRITE || !$overwritable || $existingFile->getId() !== $replaceId) {
+                return new DataResponse([
+                    "exists" => true,
+                    "id" => $existingFile->getId(),
+                    "name" => $name,
+                    "overwritable" => $overwritable,
+                ]);
             }
         } elseif (!($folder->isCreatable() && $folder->isUpdateable())) {
             $this->logger->error("Folder for saving file without permission: $dir");
@@ -857,15 +864,21 @@ class EditorController extends Controller {
             return new DataResponse(["error" => $this->trans->t("Download failed")]);
         }
 
+        if ($existingFile !== null && $newData === "") {
+            $this->logger->error("Empty content for overwriting file: $dir/$name");
+            return new DataResponse(["error" => $this->trans->t("Download failed")]);
+        }
+
         try {
-            if ($existingFile !== null) {
-                $file = $existingFile;
+            // The name may have passed to another file during the download
+            $file = $existingFile !== null ? $this->getExistingFile($folder, $name) : null;
+
+            if ($file !== null && $file->getId() === $replaceId) {
+                $file->putContent($newData);
             } else {
                 $name = $folder->getNonExistingName($name);
-                $file = $folder->newFile($name);
+                $file = $folder->newFile($name, $newData);
             }
-
-            $file->putContent($newData);
         } catch (NotPermittedException $e) {
             $this->logger->error("Can't save file: $name", ["exception" => $e]);
             return new DataResponse(["error" => $this->trans->t("Can't create file")]);
@@ -878,6 +891,22 @@ class EditorController extends Controller {
         }
 
         return new DataResponse(Helper::formatFileInfo($file->getFileInfo()));
+    }
+
+    /**
+     * Get the file with the given name, if the folder contains one
+     *
+     * @param Folder $folder - folder to look in
+     * @param string $name - file name
+     */
+    private function getExistingFile(Folder $folder, string $name): ?File {
+        if (!$folder->nodeExists($name)) {
+            return null;
+        }
+
+        $node = $folder->get($name);
+
+        return $node instanceof File ? $node : null;
     }
 
     /**
