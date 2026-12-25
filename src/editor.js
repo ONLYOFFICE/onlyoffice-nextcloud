@@ -336,7 +336,9 @@ OCA.Onlyoffice.editorSaveAs = function(saveData) {
 			overwritten: response.id === saveData.replaceId,
 		})
 
-		OCA.Onlyoffice.showMessage(t(OCA.Onlyoffice.AppName, 'File saved') + ' (' + response.name + ')')
+		// showSuccess parses the message as HTML
+		const savedName = response.name.replace(/&/g, '&amp;').replace(/</g, '&lt;')
+		OCA.Onlyoffice.showMessage(t(OCA.Onlyoffice.AppName, 'File saved') + ' (' + savedName + ')')
 	}).catch(() => {
 		OCA.Onlyoffice.showMessage(t(OCA.Onlyoffice.AppName, "Can't create file"), 'error')
 	})
