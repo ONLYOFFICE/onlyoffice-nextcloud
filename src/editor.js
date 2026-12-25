@@ -54,6 +54,7 @@ import {
 } from './services/EditorService.ts'
 import { askConflictResolution } from './utils/saveAs.ts'
 import { askSaveAsTarget } from './utils/saveAsDialog.ts'
+import { announceSavedFile } from './utils/savedFile.ts'
 
 import '@nextcloud/dialogs/style.css'
 
@@ -329,16 +330,11 @@ OCA.Onlyoffice.editorSaveAs = function(saveData) {
 			return
 		}
 
-		if (OCA.Onlyoffice.inframe) {
-			window.parent.postMessage({
-				method: 'editorSaveAsResult',
-				param: {
-					dir: saveData.dir,
-					name: response.name,
-					overwritten: response.id === saveData.replaceId,
-				},
-			}, '*')
-		}
+		announceSavedFile({
+			dir: saveData.dir,
+			name: response.name,
+			overwritten: response.id === saveData.replaceId,
+		})
 
 		OCA.Onlyoffice.showMessage(t(OCA.Onlyoffice.AppName, 'File saved') + ' (' + response.name + ')')
 	}).catch(() => {

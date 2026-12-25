@@ -34,13 +34,6 @@
  */
 
 import { getFilePickerBuilder, showError, showSuccess } from '@nextcloud/dialogs'
-import { emit } from '@nextcloud/event-bus'
-import {
-	getClient,
-	getDefaultPropfind,
-	getRootPath,
-	resultToNode,
-} from '@nextcloud/files/dav'
 import { t } from '@nextcloud/l10n'
 import { askConflictResolution } from './utils/saveAs.ts'
 import { askSaveAsTarget } from './utils/saveAsDialog.ts'
@@ -78,21 +71,6 @@ OCA.Onlyoffice.onRequestSaveAs = function(saveData) {
 
 		saveAsInEditor({ ...saveData, ...target })
 	})
-}
-
-OCA.Onlyoffice.onSaveAsResult = async function({ dir, name, overwritten }) {
-	const path = (dir === '/' ? '' : dir) + '/' + name
-
-	try {
-		const result = await getClient().stat(`${getRootPath()}${path}`, {
-			details: true,
-			data: getDefaultPropfind(),
-		})
-
-		emit(overwritten ? 'files:node:updated' : 'files:node:created', resultToNode(result.data))
-	} catch (error) {
-		console.error('Failed to refresh the file list', error)
-	}
 }
 
 OCA.Onlyoffice.onSaveAsConflict = function({ saveData, overwritable }) {
@@ -241,9 +219,6 @@ window.addEventListener('message', function(event) {
 			break
 		case 'editorSaveAsConflict':
 			OCA.Onlyoffice.onSaveAsConflict(event.data.param)
-			break
-		case 'editorSaveAsResult':
-			OCA.Onlyoffice.onSaveAsResult(event.data.param)
 			break
 		case 'editorRequestInsertImage':
 			OCA.Onlyoffice.onRequestInsertImage(event.data.param)
