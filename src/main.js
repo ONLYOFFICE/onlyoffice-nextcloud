@@ -65,6 +65,7 @@ import NewPptxSvg from '../img/new-pptx.svg?raw'
 import NewXlsxSvg from '../img/new-xlsx.svg?raw'
 import { convertFile, createFile } from './services/FileService.ts'
 import { getFileExtension } from './utils/files.ts'
+import { onFileSaved } from './utils/savedFile.ts'
 
 import '@nextcloud/dialogs/style.css'
 
@@ -284,6 +285,29 @@ function setDefaultUrl() {
 		{ view: 'files', fileid: undefined },
 		query,
 	)
+}
+
+/**
+ * Show a file saved by the editor in the file list
+ *
+ * @param {object} file the saved file
+ * @param {string} file.dir folder path
+ * @param {string} file.name file name
+ * @param {boolean} file.overwritten whether it replaced an existing file
+ */
+async function refreshSavedFile({ dir, name, overwritten }) {
+	const path = (dir === '/' ? '' : dir) + '/' + name
+
+	try {
+		const result = await getClient().stat(`${getRootPath()}${path}`, {
+			details: true,
+			data: getDefaultPropfind(),
+		})
+
+		emit(overwritten ? 'files:node:updated' : 'files:node:created', resultToNode(result.data))
+	} catch (error) {
+		console.error('Failed to refresh the file list', error)
+	}
 }
 
 /**
@@ -771,4 +795,7 @@ if (!OCA.Onlyoffice._initialized) {
 		registerNewFileMenu()
 	}
 	registerFileActions()
+	if (!isPublicShare()) {
+		onFileSaved(refreshSavedFile)
+	}
 }

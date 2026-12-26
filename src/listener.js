@@ -35,6 +35,8 @@
 
 import { getFilePickerBuilder, showError, showSuccess } from '@nextcloud/dialogs'
 import { t } from '@nextcloud/l10n'
+import { askConflictResolution } from './utils/saveAs.ts'
+import { askSaveAsTarget } from './utils/saveAsDialog.ts'
 
 import '@nextcloud/dialogs/style.css'
 
@@ -52,25 +54,33 @@ OCA.Onlyoffice.onRequestClose = function() {
 	}
 }
 
+/**
+ * Pass the save data to the editor running in the frame
+ *
+ * @param saveData data of the file to save
+ */
+function saveAsInEditor(saveData) {
+	document.querySelector(OCA.Onlyoffice.frameSelector).contentWindow.OCA.Onlyoffice.editorSaveAs(saveData)
+}
+
 OCA.Onlyoffice.onRequestSaveAs = function(saveData) {
-	getFilePickerBuilder(t(OCA.Onlyoffice.AppName, 'Save as'))
-		.setMimeTypeFilter(['httpd/unix-directory'])
-		.allowDirectories()
-		.startAt(saveData.dir)
-		.addButton({
-			label: t('core', 'Choose'),
-			callback: (nodes) => {
-				if (!nodes[0]) {
-					return
-				}
-				saveData.dir = nodes[0].path
-				document.querySelector(OCA.Onlyoffice.frameSelector).contentWindow.OCA.Onlyoffice.editorSaveAs(saveData)
-			},
-			variant: 'primary',
-		})
-		.build()
-		.pickNodes()
-		.catch(() => {})
+	askSaveAsTarget(saveData).then((target) => {
+		if (!target) {
+			return
+		}
+
+		saveAsInEditor({ ...saveData, ...target })
+	})
+}
+
+OCA.Onlyoffice.onSaveAsConflict = function({ saveData, overwritable }) {
+	askConflictResolution(saveData.name, overwritable).then((onConflict) => {
+		if (!onConflict) {
+			return
+		}
+
+		saveAsInEditor({ ...saveData, onConflict })
+	})
 }
 
 OCA.Onlyoffice.onRequestInsertImage = function(imageMimes, insertionType) {
@@ -207,6 +217,9 @@ window.addEventListener('message', function(event) {
 			break
 		case 'editorRequestSaveAs':
 			OCA.Onlyoffice.onRequestSaveAs(event.data.param)
+			break
+		case 'editorSaveAsConflict':
+			OCA.Onlyoffice.onSaveAsConflict(event.data.param)
 			break
 		case 'editorRequestInsertImage':
 			OCA.Onlyoffice.onRequestInsertImage(event.data.param, event.data.documentSelectionType)

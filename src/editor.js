@@ -54,6 +54,9 @@ import {
 	sendMention,
 	setFavorite,
 } from './services/EditorService.ts'
+import { askConflictResolution } from './utils/saveAs.ts'
+import { askSaveAsTarget } from './utils/saveAsDialog.ts'
+import { announceSavedFile } from './utils/savedFile.ts'
 
 import '@nextcloud/dialogs/style.css'
 
@@ -188,6 +191,9 @@ OCA.Onlyoffice.InitEditor = function() {
 						OCA.Onlyoffice.filePath = config._file_path
 					}
 
+					// Set also when the page was opened by a share link, unlike fileId
+					OCA.Onlyoffice.openFileId = config.document.referenceData?.fileKey
+
 					if (!OCA.Onlyoffice.template) {
 						config.events.onRequestHistory = OCA.Onlyoffice.onRequestHistory
 						config.events.onRequestHistoryData = OCA.Onlyoffice.onRequestHistoryData
@@ -295,6 +301,7 @@ OCA.Onlyoffice.onRequestSaveAs = function(event) {
 	const saveData = {
 		name: event.data.title,
 		url: event.data.url,
+		fileId: OCA.Onlyoffice.openFileId,
 	}
 
 	if (OCA.Onlyoffice.filePath) {
@@ -310,35 +317,57 @@ OCA.Onlyoffice.onRequestSaveAs = function(event) {
 			param: saveData,
 		}, '*')
 	} else {
-		getFilePickerBuilder(t(OCA.Onlyoffice.AppName, 'Save as'))
-			.setMimeTypeFilter(['httpd/unix-directory'])
-			.allowDirectories()
-			.startAt(saveData.dir)
-			.addButton({
-				label: t('core', 'Choose'),
-				callback: (nodes) => {
-					if (!nodes[0]) {
-						return
-					}
-					saveData.dir = nodes[0].path
-					OCA.Onlyoffice.editorSaveAs(saveData)
-				},
-				variant: 'primary',
-			})
-			.build()
-			.pickNodes()
-			.catch(() => {})
+		askSaveAsTarget(saveData).then((target) => {
+			if (!target) {
+				return
+			}
+
+			OCA.Onlyoffice.editorSaveAs({ ...saveData, ...target })
+		})
 	}
 }
 
 OCA.Onlyoffice.editorSaveAs = function(saveData) {
 	saveAs(saveData).then((response) => {
+		if (response.exists) {
+			OCA.Onlyoffice.onSaveAsConflict({ ...saveData, replaceId: response.id }, response.overwritable)
+			return
+		}
+
 		if (response.error) {
 			OCA.Onlyoffice.showMessage(response.error, 'error')
 			return
 		}
 
-		OCA.Onlyoffice.showMessage(t(OCA.Onlyoffice.AppName, 'File saved') + ' (' + response.name + ')')
+		announceSavedFile({
+			dir: saveData.dir,
+			name: response.name,
+			overwritten: response.id === saveData.replaceId,
+		})
+
+		// showSuccess parses the message as HTML
+		const savedName = response.name.replace(/&/g, '&amp;').replace(/</g, '&lt;')
+		OCA.Onlyoffice.showMessage(t(OCA.Onlyoffice.AppName, 'File saved') + ' (' + savedName + ')')
+	}).catch(() => {
+		OCA.Onlyoffice.showMessage(t(OCA.Onlyoffice.AppName, "Can't create file"), 'error')
+	})
+}
+
+OCA.Onlyoffice.onSaveAsConflict = function(saveData, overwritable) {
+	if (OCA.Onlyoffice.inframe) {
+		window.parent.postMessage({
+			method: 'editorSaveAsConflict',
+			param: { saveData, overwritable },
+		}, '*')
+		return
+	}
+
+	askConflictResolution(saveData.name, overwritable).then((onConflict) => {
+		if (!onConflict) {
+			return
+		}
+
+		OCA.Onlyoffice.editorSaveAs({ ...saveData, onConflict })
 	})
 }
 
