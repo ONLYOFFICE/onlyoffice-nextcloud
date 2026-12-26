@@ -63,7 +63,6 @@ import { t } from '@nextcloud/l10n'
 import { computed, ref } from 'vue'
 import NcDialog from '@nextcloud/vue/components/NcDialog'
 import NcTextField from '@nextcloud/vue/components/NcTextField'
-import { getFileExtension } from '../utils/files.ts'
 
 const props = defineProps<{
 	name: string
@@ -74,14 +73,18 @@ const emit = defineEmits<{
 	close: [value: SaveAsTarget | null]
 }>()
 
-const extension = getFileExtension(props.name)
+const extension = props.name.slice(props.name.lastIndexOf('.') + 1)
 
 const dir = props.dir || '/'
-const baseName = ref(splitName(props.name))
-const fileName = computed(() => baseName.value.trim() + (extension ? '.' + extension : ''))
+const proposedName = splitName(props.name)
+const baseName = ref(proposedName)
+const typedName = computed(() => splitName(baseName.value.trim()).trim())
+const fileName = computed(() => baseName.value === proposedName
+	? props.name
+	: typedName.value + (extension ? '.' + extension : ''))
 
 const error = computed(() => {
-	if (baseName.value.trim() === '') {
+	if (typedName.value === '') {
 		return t('onlyoffice', 'File name cannot be empty')
 	}
 
@@ -112,10 +115,12 @@ const buttons = computed(() => [
 
 /**
  * @param name file name to take the extension off
- * @return the file name without its extension
+ * @return the file name without its extension, in any letter case
  */
 function splitName(name: string): string {
-	return extension ? name.slice(0, name.length - extension.length - 1) : name
+	return extension && name.toLowerCase().endsWith('.' + extension.toLowerCase())
+		? name.slice(0, name.length - extension.length - 1)
+		: name
 }
 
 /**
